@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0,user-scalable=no,minimal-ui">
+    <title>我的评价</title>
+    <link rel="stylesheet" href="../../backend/plugins/element-ui/index.css" />
+    <link rel="stylesheet" href="../styles/index.css" />
+    <link rel="stylesheet" href="../styles/vant.min.css"/>
+    <style>
+        body { background: #f5f5f5; }
+        .comment-card {
+            background: #fff; padding: 15px; margin: 10px; border-radius: 8px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+        .header { display: flex; justify-content: space-between; color: #999; font-size: 12px; margin-bottom: 8px;}
+        .content { background: #f9f9f9; padding: 10px; border-radius: 4px; color: #333; font-size: 14px; margin-top: 8px;}
+        .divNoData { text-align: center; margin-top: 50px; color: #999; }
+
+        /* 新增样式：订单明细区域 */
+        .order-details {
+            display: flex;
+            flex-wrap: wrap;
+            margin: 10px 0;
+            background: #fafafa;
+            padding: 8px;
+            border-radius: 4px;
+        }
+        .order-item {
+            display: flex;
+            align-items: center;
+            width: 100%;
+            margin-bottom: 5px;
+            padding-bottom: 5px;
+            border-bottom: 1px dashed #eee;
+        }
+        .order-item:last-child {
+            margin-bottom: 0;
+            border-bottom: none;
+        }
+        .dish-img {
+            width: 40px;
+            height: 40px;
+            border-radius: 4px;
+            object-fit: cover;
+            margin-right: 10px;
+            background-color: #eee;
+        }
+        .dish-info {
+            font-size: 13px;
+            color: #666;
+            flex: 1;
+        }
+        .dish-num {
+            margin-left: 5px;
+            font-size: 12px;
+            color: #999;
+        }
+    </style>
+</head>
+<body>
+<div id="comment" class="app">
+    <div class="divHead">
+        <div class="divTitle"><i class="el-icon-arrow-left" @click="goBack"></i>我的评价</div>
+    </div>
+
+    <div class="divBody">
+        <van-list v-model="loading" :finished="finished" finished-text="没有更多了" @load="getList">
+            <div v-for="(item,index) in commentList" :key="index" class="comment-card">
+
+                <div class="header">
+                    <span>{{item.createTime}}</span>
+                    <span style="color:#333;font-weight:bold">已评价</span>
+                </div>
+
+                <div class="order-details" v-if="item.orderDetails && item.orderDetails.length > 0">
+                    <div v-for="(detail, i) in item.orderDetails" :key="i" class="order-item">
+                        <img :src="detail.image ? '/common/download?name=' + detail.image : './../images/noImg.png'" class="dish-img">
+
+                        <div class="dish-info">
+                            <span>{{detail.name}}</span>
+                            <span class="dish-num">x{{detail.number}}</span>
+                        </div>
+                    </div>
+                </div>
+                <el-rate v-model="item.star" disabled text-color="#ff9900"></el-rate>
+                <div class="content">{{item.content || '未填写文字评价'}}</div>
+            </div>
+        </van-list>
+
+        <div class="divNoData" v-if="finished && commentList.length === 0">
+            <img src="./../images/no_order.png" style="width:100px"/>
+            <div>暂无评价记录</div>
+        </div>
+    </div>
+</div>
+<script src="../../backend/plugins/vue/vue.js"></script>
+<script src="../../backend/plugins/element-ui/index.js"></script>
+<script src="./../js/vant.min.js"></script>
+<script src="../../backend/plugins/axios/axios.min.js"></script>
+<script src="./../js/request.js"></script>
+<script src="./../api/comment.js"></script>
+<script>
+        new Vue({
+            el:"#comment",
+            data(){
+                return {
+                    paging: { page: 1, pageSize: 10 },
+                    commentList: [],
+                    loading: false,
+                    finished: false
+                }
+            },
+            methods:{
+                goBack(){ window.location.href = '/front/page/user.html' },
+                async getList(){
+                    if(this.finished && this.loading) return;
+
+                    try {
+                        const res = await commentPagingApi(this.paging);
+                        if(res.code === 1){
+                            // 将新数据追加到列表
+                            this.commentList.push(...res.data.records);
+
+                            // 判断是否加载完毕
+                            if(this.commentList.length >= res.data.total || res.data.records.length === 0){
+                                this.finished = true;
+                            } else {
+                                this.paging.page++;
+                            }
+                        } else {
+                            // 如果后端返回错误，停止加载
+                            this.finished = true;
+                        }
+                    } catch(e) {
+                        this.finished = true;
+                        this.$message.error("加载失败，请检查网络");
+                    } finally {
+                        this.loading = false;
+                    }
+                }
+            }
+        })
+    </script>
+</body>
+</html>

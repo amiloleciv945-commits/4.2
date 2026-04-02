@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>数据驾驶舱</title>
+    <link rel="stylesheet" href="/backend/plugins/element-ui/index.css" />
+    <link rel="stylesheet" href="/backend/styles/common.css" />
+    <style>
+        .dashboard-container { padding: 20px; }
+        .data-card {
+            display: flex; justify-content: space-around; margin-bottom: 30px;
+        }
+        .card-item {
+            background: #fff; padding: 20px; border-radius: 8px; width: 30%;
+            box-shadow: 0 2px 12px 0 rgba(0,0,0,0.1); text-align: center;
+        }
+        .num { font-size: 32px; font-weight: bold; color: #409EFF; margin-top: 10px;}
+        .label { color: #666; font-size: 16px; }
+        #chart-container {
+            background: #fff; padding: 20px; border-radius: 8px;
+            box-shadow: 0 2px 12px 0 rgba(0,0,0,0.1); height: 500px;
+        }
+        /* 防止 Vue 未加载时显示花括号 */
+        [v-cloak] { display: none; }
+    </style>
+</head>
+<body>
+<div class="dashboard-container" id="app" v-cloak>
+    <div class="data-card">
+        <div class="card-item">
+            <div class="label">今日订单数</div>
+            <div class="num">{{ reportData.todayOrderCount }}</div>
+        </div>
+        <div class="card-item">
+            <div class="label">今日营业额</div>
+            <div class="num">¥ {{ reportData.todayRevenue }}</div>
+        </div>
+        <div class="card-item">
+            <div class="label">系统状态</div>
+            <div class="num" style="color: #67C23A">运行中</div>
+        </div>
+    </div>
+
+    <div id="chart-container"></div>
+</div>
+
+<script src="/backend/plugins/vue/vue.js"></script>
+<script src="/backend/plugins/axios/axios.min.js"></script>
+<script src="/backend/plugins/element-ui/index.js"></script>
+
+<script src="https://cdn.bootcdn.net/ajax/libs/echarts/5.4.2/echarts.min.js"></script>
+
+<script>
+    new Vue({
+        el: '#app',
+        data() {
+            return {
+                reportData: {
+                    todayOrderCount: 0,
+                    todayRevenue: 0
+                }
+            }
+        },
+        created() {
+            this.initData();
+        },
+        methods: {
+            initData() {
+                // 1. 请求后端接口
+                axios.get('/report/dashboard').then(res => {
+                    if (res.data.code === 1) {
+                        this.reportData = res.data.data;
+                        // 2. 数据回来后，渲染图表
+                        // 稍微延迟一下，确保 DOM 已经渲染
+                        this.$nextTick(() => {
+                            this.drawChart(res.data.data.top10);
+                        });
+                    } else {
+                        this.$message.error(res.data.msg);
+                    }
+                }).catch(err => {
+                    console.error("Dashboard error:", err);
+                    this.$message.error("数据加载失败，请检查网络或后端服务");
+                });
+            },
+            drawChart(top10List) {
+                // 如果没有 echarts 对象，说明 CDN 加载失败，做个兜底
+                if (typeof echarts === 'undefined') {
+                    console.error("ECharts 加载失败");
+                    return;
+                }
+
+                // 准备数据
+                const names = top10List.map(item => item.name);
+                const values = top10List.map(item => item.value);
+
+                // 初始化 ECharts
+                var myChart = echarts.init(document.getElementById('chart-container'));
+                var option = {
+                    title: { text: '🔥 热销菜品 Top 10', left: 'center' },
+                    tooltip: { trigger: 'axis' },
+                    grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+                    xAxis: {
+                        type: 'category',
+                        data: names,
+                        axisLabel: { interval: 0, rotate: 30 }
+                    },
+                    yAxis: { type: 'value' },
+                    series: [{
+                        data: values,
+                        type: 'bar',
+                        itemStyle: { color: '#409EFF' },
+                        barWidth: '40%'
+                    }]
+                };
+                myChart.setOption(option);
+
+                // 窗口大小改变时自动调整图表
+                window.addEventListener('resize', () => {
+                    myChart.resize();
+                });
+            }
+        }
+    })
+</script>
+</body>
+</html>

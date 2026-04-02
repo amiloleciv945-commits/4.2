@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0,user-scalable=no,minimal-ui">
+    <title>校园外卖</title>
+    <link rel="icon" href="./../images/favico.ico">
+
+    <script src="./../js/base.js"></script>
+
+    <link rel="stylesheet" href="../../backend/plugins/element-ui/index.css" />
+    <link rel="stylesheet" href="../styles/index.css" />
+    <link rel="stylesheet" href="../styles/vant.min.css"/>
+    <link rel="stylesheet" href="./../styles/order.css" />
+    <style>
+        /* 额外微调，防止 Vant 组件撑破布局 */
+        .van-cell { padding: 0 !important; background-color: transparent !important; }
+        .item { margin-bottom: 10px; }
+    </style>
+</head>
+<body>
+<div id="order" class="app">
+    <div class="divHead">
+        <div class="divTitle"><i class="el-icon-arrow-left" @click="goBack"></i>订单中心</div>
+    </div>
+    <div class="divBody" v-if="orderList.length > 0">
+        <van-list v-model="loading" :finished="finished" finished-text="没有更多了" @load="getList">
+            <div v-for="(order,index) in orderList" :key="index" class="item">
+                <div class="timeStatus">
+                    <span>{{order.orderTime}}</span>
+                    <span>{{getStatus(order.status)}}</span>
+                </div>
+                <div class="dishList">
+                    <div v-for="(item,idx) in order.orderDetails" :key="idx" class="item">
+                        <span>{{item.name}}</span>
+                        <span>x{{item.number}}</span>
+                    </div>
+                </div>
+                <div class="result">
+                    <span>共{{order.sumNum}} 件商品,实付</span><span class="price">￥{{order.amount}}</span>
+                </div>
+
+                <div class="btn">
+                    <template v-if="order.status === 4">
+                        <div class="btnAgain" @click="addOrderAgain(order)">再来一单</div>
+                        <div class="btnAgain" style="margin-left: 10px; background: #ffc200; border:none; color:white" @click="openReview(order)">去评价</div>
+                    </template>
+                    <template v-if="order.status === 1 || order.status === 2">
+                        <div class="btnAgain" @click="cancelOrder(order)" style="background-color: #f5f5f5; color: #666; border: 1px solid #ccc;">取消订单</div>
+                    </template>
+                </div>
+            </div>
+        </van-list>
+    </div>
+    <div class="divNoData" v-else>
+        <div class="divContainer"><img src="./../images/no_order.png"/><div>暂无订单</div></div>
+    </div>
+
+    <van-dialog v-model="dialogShow" title="评价菜品" show-cancel-button confirm-button-text="提交" @confirm="submitReview">
+        <div style="padding: 20px; text-align: center;">
+            <van-rate v-model="reviewForm.star" color="#ffc200" style="margin-bottom:15px"></van-rate>
+            <van-field v-model="reviewForm.content" type="textarea" placeholder="请输入您的评价..." rows="3"></van-field>
+        </div>
+    </van-dialog>
+</div>
+
+<script src="../../backend/plugins/vue/vue.js"></script>
+<script src="../../backend/plugins/element-ui/index.js"></script>
+<script src="./../js/vant.min.js"></script>
+<script src="../../backend/plugins/axios/axios.min.js"></script>
+<script src="./../js/request.js"></script>
+<script src="./../api/order.js"></script>
+<script>
+    new Vue({
+        el:"#order",
+        data(){
+            return {
+                paging:{page:1, pageSize:5},
+                orderList:[],
+                loading:false,
+                finished:false,
+                dialogShow: false,
+                reviewForm: { orderId: '', star: 5, content: '' }
+            }
+        },
+        created(){ this.getList() },
+        methods:{
+            async getList(){
+                if(this.finished) return;
+                const res = await orderPagingApi(this.paging);
+                if(res.code === 1){
+                    res.data.records.forEach(item => {
+                        let num = 0;
+                        if(item.orderDetails) {
+                            item.orderDetails.forEach(ele => num += ele.number);
+                        }
+                        item.sumNum = num;
+                    });
+                    this.orderList.push(...res.data.records);
+                    this.loading = false;
+                    if(this.paging.page >= res.data.pages) this.finished = true;
+                    this.paging.page++;
+                }
+            },
+            async cancelOrder(order){
+                this.$dialog.confirm({ title: '提示', message: '确认取消吗？' }).then(async () => {
+                    const res = await cancelOrderApi({id: order.id});
+                    if(res.code === 1){
+                        this.$notify({ type: 'success', message: '取消成功' });
+                        this.paging.page = 1; this.orderList = []; this.finished = false;
+                        this.getList();
+                    }
+                }).catch(() => {});
+            },
+            openReview(order) {
+                this.reviewForm = { orderId: order.id, star: 5, content: '' };
+                this.dialogShow = true;
+            },
+            async submitReview() {
+                if(!this.reviewForm.content) return this.$notify({ type: 'warning', message: '写点评价吧' });
+                const res = await addCommentApi(this.reviewForm);
+                if(res.code === 1) {
+                    this.$notify({ type: 'success', message: '评价成功' });
+                    this.dialogShow = false;
+                }
+            },
+            getStatus(s){
+                // 状态对应：1待付款, 2派送中, 3已派送, 4已完成, 5已取消
+                return ['','待付款','正在派送','已派送','已完成','已取消'][s] || '未知';
+            },
+            addOrderAgain(o){ orderAgainApi({id:o.id}).then(()=>window.location.href='/front/index.html') },
+            goBack(){ history.go(-1) }
+        }
+    });
+</script>
+</body>
+</html>
